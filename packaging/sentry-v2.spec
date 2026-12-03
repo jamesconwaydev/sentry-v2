@@ -1,4 +1,4 @@
-%global upstream_version 0.2.10
+%global upstream_version 0.2.11
 %global selinuxtype targeted
 %global modulename sentry_v2
 
@@ -174,6 +174,10 @@ fi
 %{_datadir}/cockpit/sentry-v2/sentry-v2.css
 
 %changelog
+* Wed Dec 02 2026 James Conway <148910373+jamesconwaydev@users.noreply.github.com> - 0.2.11-1
+- Metrics endpoint and control socket drop a client that stops reading
+- backup_reload works on units added with systemctl link
+- make rpm gives the same packages from any checkout path
 * Mon Nov 02 2026 James Conway <148910373+jamesconwaydev@users.noreply.github.com> - 0.2.10-1
 - Syslog sink needs an explicit transport
 - A cgroup inside another unit's tree no longer names a system unit
