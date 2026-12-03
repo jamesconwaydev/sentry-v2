@@ -4,7 +4,7 @@
 # Runs the integration suite on the Rocky 10 host.
 #
 # From a checkout:  scripts/itest.sh            (or `make itest`)
-#   HOST=user@host  the test host (default rocky@198.211.115.158)
+#   HOST=user@host  the test host (required)
 #   KEEP=1          leave the daemon, RPMs and config installed afterwards
 #   PYTEST_ARGS     extra pytest arguments, e.g. "-k throttle"
 #
@@ -18,7 +18,6 @@
 # RPM build dependencies.
 set -euo pipefail
 
-HOST=${HOST:-rocky@198.211.115.158}
 REMOTE_DIR=sentry-v2-itest
 
 teardown() {
@@ -57,7 +56,9 @@ remote() {
 	make rpm >"$out/rpmbuild.log" 2>&1 || { tail -40 "$out/rpmbuild.log"; exit 1; }
 	sudo dnf install -y -q rpmbuild/RPMS/noarch/sentry-v2-*.rpm
 	python3 -m venv --system-site-packages "$venv"
-	"$venv/bin/pip" install -q pytest
+	# the RPM build deps include python3-pytest; without --ignore-installed pip
+	# sees it and installs no venv/bin/pytest
+	"$venv/bin/pip" install -q --ignore-installed pytest
 
 	sudo rm -f /etc/sentry-v2/policies.d/*.toml
 	sudo install -m 0644 tests/integration/config/sentry-v2.toml /etc/sentry-v2/
@@ -92,6 +93,7 @@ if [ "${1:-}" = --remote ]; then
 	exit
 fi
 
+[ -n "${HOST:-}" ] || { echo "set HOST=user@host, e.g. make itest HOST=rocky@test-host.example.com" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 rsync -a --delete --exclude .git --exclude .venv --exclude rpmbuild --exclude itest-artifacts \
 	--exclude __pycache__ ./ "$HOST:$REMOTE_DIR/"
