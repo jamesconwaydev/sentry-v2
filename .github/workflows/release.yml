@@ -128,9 +128,20 @@ jobs:
         with:
           path: artifacts
       - name: Collect files and write SHA256SUMS
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
           mkdir release
           find artifacts -type f ! -path 'artifacts/notes/*' -exec cp {} release/ \;
+          # An artifact uploaded seconds earlier can be missing from the
+          # download (v0.2.11 first shipped without its RPMs). Stop here, so
+          # re-running this job fixes it, rather than publish a short release.
+          v=${TAG#v}
+          for f in "sentry-v2-$v-1.el10.noarch.rpm" "sentry-v2-$v-1.el10.src.rpm" \
+            "sentry-v2-cockpit-$v-1.el10.noarch.rpm" "sentry-v2-selinux-$v-1.el10.noarch.rpm" \
+            "sentry_v2-$v-py3-none-any.whl" "sentry_v2-$v.tar.gz"; do
+            [ -f "release/$f" ] || { echo "missing $f" >&2; ls release >&2; exit 1; }
+          done
           (cd release && sha256sum -- * > SHA256SUMS)
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         id: attest
