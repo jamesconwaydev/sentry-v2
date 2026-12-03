@@ -270,6 +270,47 @@ def test_connection_caps(sock_path: Path) -> None:
     run(main())
 
 
+def test_client_that_stops_reading_is_dropped(
+    sock_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(control, "WRITE_TIMEOUT", 0.1)
+
+    async def big(args: dict) -> dict:
+        return {"blob": "x" * (8 << 20)}  # far more than the socket buffers hold
+
+    async def main() -> None:
+        srv = ControlServer(
+            sock_path, {"status": big}, read_gid=READ, admin_gid=None, mutating=set(),
+            peer_cred=lambda _s: Peer(1, 1000, frozenset({READ})),
+        )  # fmt: skip
+        writers: list[asyncio.StreamWriter] = []
+        handle = srv._handle
+
+        async def spy(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            writers.append(writer)
+            await handle(reader, writer)
+
+        srv._handle = spy  # type: ignore[method-assign]
+        await srv.start()
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+            s.connect(str(sock_path))
+            s.sendall(b'{"id": 1, "cmd": "status"}\n')  # then never read
+            for _ in range(200):
+                if writers and not srv._per_uid:
+                    break
+                await asyncio.sleep(0.01)
+            assert not srv._per_uid
+            # writer.close() alone would keep the unsent reply, and the socket with it
+            assert writers[0].transport.get_write_buffer_size() == 0
+        finally:
+            s.close()
+            await srv.stop()
+
+    run(main())
+
+
 def test_subscribe_streams_events_until_disconnect(sock_path: Path) -> None:
     async def main() -> None:
         srv = server(sock_path, Peer(1, 0, frozenset()))
