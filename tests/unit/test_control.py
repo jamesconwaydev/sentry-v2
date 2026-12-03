@@ -74,6 +74,7 @@ def server(path: Path, peer: Peer | None = None, **kw: object) -> ControlServer:
 
 
 READ, ADMIN = os.getgid(), 999_999  # the socket is chgrp'd to READ, which must be ours
+UID = os.geteuid() + 1  # a stranger: _privileged() trusts the runner's own uid
 
 
 def run(coro):
@@ -105,7 +106,7 @@ def test_mutation_from_reader_is_denied(sock_path: Path) -> None:
     async def main() -> None:
         srv = ControlServer(
             sock_path, HANDLERS, read_gid=READ, admin_gid=ADMIN, mutating={"pause"},
-            peer_cred=lambda _s: Peer(pid=1, uid=1000, groups=frozenset({READ})),
+            peer_cred=lambda _s: Peer(pid=1, uid=UID, groups=frozenset({READ})),
         )  # fmt: skip
         await srv.start()
         try:
@@ -123,7 +124,7 @@ def test_mutation_from_reader_is_denied(sock_path: Path) -> None:
 
 def test_admin_group_may_mutate_and_strangers_may_not_read(sock_path: Path) -> None:
     async def main() -> None:
-        peers = iter([Peer(1, 1000, frozenset({ADMIN})), Peer(1, 1001, frozenset({9}))])
+        peers = iter([Peer(1, UID, frozenset({ADMIN})), Peer(1, UID + 1, frozenset({9}))])
         srv = ControlServer(
             sock_path, HANDLERS, read_gid=READ, admin_gid=ADMIN, mutating={"pause"},
             peer_cred=lambda _s: next(peers),
@@ -232,13 +233,13 @@ def test_connection_caps(sock_path: Path) -> None:
     async def main() -> None:
         peers = iter(
             [
-                Peer(1, 1000, frozenset({READ})),  # uid 1000: 1 of 2 allowed
-                Peer(1, 1000, frozenset({READ})),  # uid 1000: 2 of 2
-                Peer(1, 1000, frozenset({READ})),  # over the per-uid cap
-                Peer(1, 1001, frozenset({READ})),  # 3 of 3 overall
-                Peer(1, 1002, frozenset({READ})),  # over the global cap
+                Peer(1, UID, frozenset({READ})),  # UID: 1 of 2 allowed
+                Peer(1, UID, frozenset({READ})),  # UID: 2 of 2
+                Peer(1, UID, frozenset({READ})),  # over the per-uid cap
+                Peer(1, UID + 1, frozenset({READ})),  # 3 of 3 overall
+                Peer(1, UID + 2, frozenset({READ})),  # over the global cap
                 Peer(1, 0, frozenset()),  # root is never capped
-                Peer(1, 1003, frozenset({ADMIN})),  # nor is the admin group
+                Peer(1, UID + 3, frozenset({ADMIN})),  # nor is the admin group
             ]
         )
         srv = ControlServer(
@@ -256,12 +257,12 @@ def test_connection_caps(sock_path: Path) -> None:
                     assert (await c.recv())["error"] == "too many connections"
                     assert await c.reader.read() == b""
                 clients.append(c)
-            await clients[0].close()  # frees one of uid 1000's slots
+            await clients[0].close()  # frees one of UID's slots
             for _ in range(100):
-                if srv._per_uid[1000] == 1:
+                if srv._per_uid[UID] == 1:
                     break
                 await asyncio.sleep(0.01)
-            assert dict(srv._per_uid) == {1000: 1, 1001: 1}
+            assert dict(srv._per_uid) == {UID: 1, UID + 1: 1}
             for c in clients[1:]:
                 await c.close()
         finally:
@@ -281,7 +282,7 @@ def test_client_that_stops_reading_is_dropped(
     async def main() -> None:
         srv = ControlServer(
             sock_path, {"status": big}, read_gid=READ, admin_gid=None, mutating=set(),
-            peer_cred=lambda _s: Peer(1, 1000, frozenset({READ})),
+            peer_cred=lambda _s: Peer(1, UID, frozenset({READ})),
         )  # fmt: skip
         writers: list[asyncio.StreamWriter] = []
         handle = srv._handle
@@ -341,7 +342,7 @@ def test_subscribe_needs_read_access(sock_path: Path) -> None:
     async def main() -> None:
         srv = ControlServer(
             sock_path, HANDLERS, read_gid=READ, admin_gid=None, mutating=set(),
-            peer_cred=lambda _s: Peer(1, 1000, frozenset()),
+            peer_cred=lambda _s: Peer(1, UID, frozenset()),
         )  # fmt: skip
         await srv.start()
         try:
