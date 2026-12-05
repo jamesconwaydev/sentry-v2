@@ -33,6 +33,10 @@ jobs:
           ref: refs/tags/${{ inputs.tag }}
           persist-credentials: false
       - run: make rpm
+      # rockylinux:10 is a moving tag, so a later DIFFERS may be a newer
+      # rpm-build or python3. The image digest is in "Initialize containers".
+      - name: Show the build environment
+        run: cat /etc/rocky-release && rpm -qa | sort
       - name: Compare with the release assets
         env:
           TAG: ${{ inputs.tag }}
