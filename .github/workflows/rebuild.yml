@@ -26,14 +26,14 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
         run: |
-          printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
             || { echo "tag $TAG is not vMAJOR.MINOR.PATCH" >&2; exit 1; }
           code=$(curl -sSL -o BUILDENV.txt -w '%{http_code}' \
             "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/BUILDENV.txt")
           case $code in
             200)
-              img=$(sed -n 's/^image: //p' BUILDENV.txt)
-              printf '%s' "$img" | grep -Eq '^rockylinux/rockylinux:10@sha256:[0-9a-f]{64}$' \
+              img=$(sed -n '0,/^image: /s/^image: //p' BUILDENV.txt)
+              [[ $img =~ ^rockylinux/rockylinux:10@sha256:[0-9a-f]{64}$ ]] \
                 || { echo "unexpected image in BUILDENV.txt: $img" >&2; exit 1; } ;;
             404)
               img=rockylinux/rockylinux:10

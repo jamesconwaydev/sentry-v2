@@ -31,7 +31,7 @@ jobs:
         id: image
         run: |
           d=$(docker buildx imagetools inspect rockylinux/rockylinux:10 --format '{{json .Manifest}}' | jq -r .digest)
-          printf '%s' "$d" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo "unexpected digest: $d" >&2; exit 1; }
+          [[ $d =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "unexpected digest: $d" >&2; exit 1; }
           echo "image=rockylinux/rockylinux:10@$d" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,9 +75,10 @@ jobs:
     permissions:
       contents: read
     steps:
+      # diffutils too, so Rebuild (which needs cmp) can match this package list.
       - name: Install build dependencies
         run: |
-          dnf -y install dnf-plugins-core rpm-build make bzip2 tar
+          dnf -y install dnf-plugins-core rpm-build make bzip2 tar diffutils
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
