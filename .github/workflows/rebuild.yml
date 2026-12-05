@@ -81,12 +81,20 @@ jobs:
             cat /etc/rocky-release now.txt
           fi
       - name: Compare with the release assets
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
-          rc=0
+          rc=0 missing=0
           for f in release/*.rpm; do
             b=$(find rpmbuild -name "${f##*/}")
-            if [ -z "$b" ]; then echo "not rebuilt: ${f##*/}"; rc=1
+            if [ -z "$b" ]; then echo "not rebuilt: ${f##*/}"; rc=1 missing=1
             elif cmp -s "$f" "$b"; then echo "identical: ${f##*/}"
             else echo "DIFFERS: ${f##*/}"; rc=1; fi
           done
+          # Without BUILDENV.txt (0.2.11 and older) a mismatch may only mean
+          # Rocky moved, so it warns rather than failing the run.
+          if [ $rc -ne 0 ] && [ $missing -eq 0 ] && [ ! -f release/BUILDENV.txt ]; then
+            echo "::warning::$TAG has no BUILDENV.txt, so this mismatch is unverifiable: no build environment recorded"
+            exit 0
+          fi
           exit $rc
