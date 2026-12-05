@@ -14,18 +14,41 @@ on:
 permissions: {}
 
 jobs:
-  rebuild:
+  # Releases from v0.2.12 on ship BUILDENV.txt, naming the exact image they
+  # were built in; use it. Older ones get today's rockylinux:10.
+  image:
     runs-on: ubuntu-latest
-    container: rockylinux/rockylinux:10
-    permissions:
-      contents: read
+    outputs:
+      image: ${{ steps.image.outputs.image }}
     steps:
-      - name: Check the tag
+      - name: Find the release's build image
+        id: image
         env:
           TAG: ${{ inputs.tag }}
         run: |
           printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' \
             || { echo "tag $TAG is not vMAJOR.MINOR.PATCH" >&2; exit 1; }
+          code=$(curl -sSL -o BUILDENV.txt -w '%{http_code}' \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/BUILDENV.txt")
+          case $code in
+            200)
+              img=$(sed -n 's/^image: //p' BUILDENV.txt)
+              printf '%s' "$img" | grep -Eq '^rockylinux/rockylinux:10@sha256:[0-9a-f]{64}$' \
+                || { echo "unexpected image in BUILDENV.txt: $img" >&2; exit 1; } ;;
+            404)
+              img=rockylinux/rockylinux:10
+              echo "::notice::$TAG has no BUILDENV.txt, building in today's $img" ;;
+            *) echo "fetching BUILDENV.txt: HTTP $code" >&2; exit 1 ;;
+          esac
+          echo "image=$img" >> "$GITHUB_OUTPUT"
+
+  rebuild:
+    needs: image
+    runs-on: ubuntu-latest
+    container: ${{ needs.image.outputs.image }}
+    permissions:
+      contents: read
+    steps:
       - name: Install build dependencies
         run: dnf -y install dnf-plugins-core rpm-build make bzip2 tar diffutils
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,11 +56,7 @@ jobs:
           ref: refs/tags/${{ inputs.tag }}
           persist-credentials: false
       - run: make rpm
-      # rockylinux:10 is a moving tag, so a later DIFFERS may be a newer
-      # rpm-build or python3. The image digest is in "Initialize containers".
-      - name: Show the build environment
-        run: cat /etc/rocky-release && rpm -qa | sort
-      - name: Compare with the release assets
+      - name: Download the release assets
         env:
           TAG: ${{ inputs.tag }}
         run: |
@@ -48,8 +67,21 @@ jobs:
             "sentry-v2-cockpit-$v-1.el10.noarch.rpm" "sentry-v2-selinux-$v-1.el10.noarch.rpm"; do
             curl -fsSLO "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$f"
           done
+          curl -fsSLO "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/BUILDENV.txt" || true
           sha256sum -c SHA256SUMS --ignore-missing
-          cd ..
+      # The image is pinned, but builddep still installs whatever Rocky ships
+      # today, so a DIFFERS below may come from a newer rpm-build or python3.
+      - name: Compare the build environment
+        run: |
+          rpm -qa | sort > now.txt
+          if [ -f release/BUILDENV.txt ]; then
+            sed '1,/^packages:$/d' release/BUILDENV.txt | diff -u --label release --label rebuild - now.txt \
+              && echo "same packages as the release build" || true
+          else
+            cat /etc/rocky-release now.txt
+          fi
+      - name: Compare with the release assets
+        run: |
           rc=0
           for f in release/*.rpm; do
             b=$(find rpmbuild -name "${f##*/}")
