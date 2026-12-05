@@ -143,6 +143,13 @@ GitHub's runners: it builds a release tag in a fresh Rocky 10 container and
 compares each RPM and the SRPM with the copy on the release. Its runs are
 public, under Actions in the repository.
 
+Releases after 0.2.11 also carry `BUILDENV.txt`: the exact image
+its RPMs were built in, by digest, and every package installed when the
+build finished. Rebuild starts from that same image and prints how its own
+package list differs, so when the bytes don't match you can see whether
+Rocky moved a package or something else changed. On your own box, compare
+`rpm -qa | sort` with the list after the `packages:` line.
+
 ## From PyPI
 
 Sentry-v2 is on PyPI as [`sentry-v2`](https://pypi.org/project/sentry-v2/).

@@ -6,6 +6,13 @@ All notable changes to Sentry-v2 are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Each release carries `BUILDENV.txt`, naming the Rocky 10 image its RPMs
+  were built in by digest and listing every package installed at the end
+  of the build. A rebuild that doesn't match the release can now show
+  which packages moved since.
+
 ## [0.2.11] - 2026-12-02
 
 ### Fixed

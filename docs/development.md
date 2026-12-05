@@ -130,7 +130,8 @@ build output.
    accepts only `vMAJOR.MINOR.PATCH` tags, checks that the tag,
    `__version__`, the spec and the SELinux module agree, takes the notes from the matching
    `CHANGELOG.md` section, builds the RPMs, wheel and sdist, writes
-   `SHA256SUMS`, attests their provenance, and creates the release with
+   `BUILDENV.txt` (the pinned Rocky 10 image the RPMs were built in, and
+   every package installed there) and `SHA256SUMS`, attests their provenance, and creates the release with
    all of them attached.
 
    PyPI publishing is live. The same workflow uploads the wheel and sdist

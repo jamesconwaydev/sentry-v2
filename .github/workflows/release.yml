@@ -22,7 +22,17 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      image: ${{ steps.image.outputs.image }}
     steps:
+      # rockylinux:10 moves. Pin it once, so the RPMs are built in the image
+      # BUILDENV.txt names, and the Rebuild workflow can use the same one.
+      - name: Pin the build image
+        id: image
+        run: |
+          d=$(docker buildx imagetools inspect rockylinux/rockylinux:10 --format '{{json .Manifest}}' | jq -r .digest)
+          [[ $d =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "unexpected digest: $d" >&2; exit 1; }
+          echo "image=rockylinux/rockylinux:10@$d" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -61,13 +71,14 @@ jobs:
     needs: check
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    container: rockylinux/rockylinux:10
+    container: ${{ needs.check.outputs.image }}
     permissions:
       contents: read
     steps:
+      # diffutils too, so Rebuild (which needs cmp) can match this package list.
       - name: Install build dependencies
         run: |
-          dnf -y install dnf-plugins-core rpm-build make bzip2 tar
+          dnf -y install dnf-plugins-core rpm-build make bzip2 tar diffutils
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -75,10 +86,16 @@ jobs:
       # `dnf builddep` (CRB enabled) on the SRPM, so the spec is the only
       # list of build dependencies.
       - run: make rpm
+      - name: Record the build environment
+        env:
+          IMAGE: ${{ needs.check.outputs.image }}
+        run: |
+          { echo "image: $IMAGE"; echo "packages:"; rpm -qa | sort; } > BUILDENV.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rpm
           path: |
+            BUILDENV.txt
             rpmbuild/RPMS/**/*.rpm
             rpmbuild/SRPMS/*.rpm
           if-no-files-found: error
@@ -139,7 +156,7 @@ jobs:
           v=${TAG#v}
           for f in "sentry-v2-$v-1.el10.noarch.rpm" "sentry-v2-$v-1.el10.src.rpm" \
             "sentry-v2-cockpit-$v-1.el10.noarch.rpm" "sentry-v2-selinux-$v-1.el10.noarch.rpm" \
-            "sentry_v2-$v-py3-none-any.whl" "sentry_v2-$v.tar.gz"; do
+            "sentry_v2-$v-py3-none-any.whl" "sentry_v2-$v.tar.gz" BUILDENV.txt; do
             [ -f "release/$f" ] || { echo "missing $f" >&2; ls release >&2; exit 1; }
           done
           (cd release && sha256sum -- * > SHA256SUMS)
