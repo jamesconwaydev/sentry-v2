@@ -1,0 +1,56 @@
+name: Rebuild
+
+# Rebuilds a released tag's RPMs and SRPM in a fresh Rocky 10 container and
+# checks they match the release assets byte for byte. The wheel and sdist
+# are left out: they are not built with a pinned timestamp.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to rebuild (e.g. v0.2.11)
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    container: rockylinux/rockylinux:10
+    permissions:
+      contents: read
+    steps:
+      - name: Check the tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+            || { echo "tag $TAG is not vMAJOR.MINOR.PATCH" >&2; exit 1; }
+      - name: Install build dependencies
+        run: dnf -y install dnf-plugins-core rpm-build make bzip2 tar diffutils
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - run: make rpm
+      - name: Compare with the release assets
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          v=${TAG#v}
+          mkdir release
+          cd release
+          for f in SHA256SUMS "sentry-v2-$v-1.el10.noarch.rpm" "sentry-v2-$v-1.el10.src.rpm" \
+            "sentry-v2-cockpit-$v-1.el10.noarch.rpm" "sentry-v2-selinux-$v-1.el10.noarch.rpm"; do
+            curl -fsSLO "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$f"
+          done
+          sha256sum -c SHA256SUMS --ignore-missing
+          cd ..
+          rc=0
+          for f in release/*.rpm; do
+            b=$(find rpmbuild -name "${f##*/}")
+            if [ -z "$b" ]; then echo "not rebuilt: ${f##*/}"; rc=1
+            elif cmp -s "$f" "$b"; then echo "identical: ${f##*/}"
+            else echo "DIFFERS: ${f##*/}"; rc=1; fi
+          done
+          exit $rc

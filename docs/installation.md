@@ -138,6 +138,11 @@ while every file inside it is the same. Rocky 10 package updates between
 the release and your build can also change the bytes; `rpm -qp --xml` on
 both and `diff` shows where.
 
+No x86_64 machine to hand? Our Rebuild workflow does the same check on
+GitHub's runners: it builds a release tag in a fresh Rocky 10 container and
+compares each RPM and the SRPM with the copy on the release. Its runs are
+public, under Actions in the repository.
+
 ## From PyPI
 
 Sentry-v2 is on PyPI as [`sentry-v2`](https://pypi.org/project/sentry-v2/).
