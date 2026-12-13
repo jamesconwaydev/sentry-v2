@@ -13,6 +13,13 @@ All notable changes to Sentry-v2 are recorded here. The format follows
   of the build. A rebuild that doesn't match the release can now show
   which packages moved since.
 
+### Fixed
+
+- A sink `url` with a bad port (`:99999`, `:abc`, `:0`) passed the config
+  check, and every delivery to it then failed. It's now a config error. An
+  unclosed `[` in the host, which crashed `--check`, `policy validate` and
+  `--rollback-only` with a traceback, is a config error too.
+
 ## [0.2.11] - 2026-12-02
 
 ### Fixed

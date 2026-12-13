@@ -240,11 +240,23 @@ def test_secret_keys_take_a_systemd_credential_name(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
+    "url", ["https://a.example:8443/hook", "https://[2001:db8::1]:8443/hook", "https://a.example:/"]
+)
+def test_url_with_a_port_loads(tmp_path: Path, url: str) -> None:
+    cfg = load(tmp_path, f'[sinks.webhook]\nurl = "{url}"\nhmac_key_file = "/k"')
+    assert cfg.sinks.webhook is not None and cfg.sinks.webhook.url == url
+
+
+@pytest.mark.parametrize(
     ("main", "key"),
     [
         ('[sinks.webhook]\nurl = "http://a.example"', "sinks.webhook.url"),
         ('[sinks.webhook]\nurl = "https://"', "sinks.webhook.url"),
         ('[sinks.elastic]\nurl = "https://"', "sinks.elastic.url"),
+        ('[sinks.webhook]\nurl = "https://[a.example/x"', "sinks.webhook.url"),
+        ('[sinks.webhook]\nurl = "https://a.example:99999/x"', "sinks.webhook.url"),
+        ('[sinks.splunk_hec]\nurl = "https://a.example:abc"', "sinks.splunk_hec.url"),
+        ('[sinks.elastic]\nurl = "https://a.example:0"', "sinks.elastic.url"),
         ("[sinks.webhook]", "sinks.webhook.url"),
         ('[sinks.webhook]\nurl = "https://a.example"', "sinks.webhook.hmac_key_file"),
         (

@@ -313,8 +313,20 @@ def _url(r: _Reader) -> str:
     url = r.require("url", _str)
     if not url.startswith("https://"):
         raise r.error("url", "must start with https://")
-    if not urlsplit(url).hostname:
+    try:
+        parts = urlsplit(url)
+    except ValueError as e:  # an unclosed [ around an IPv6 host
+        raise r.error("url", f"is not a valid URL: {e}") from None
+    if not parts.hostname:
         raise r.error("url", "must include a host")
+    # The port is only parsed when a sink connects, so a bad one would fail
+    # every delivery instead of the config check.
+    try:
+        port = parts.port
+    except ValueError:
+        port = 0
+    if port == 0:
+        raise r.error("url", "port must be a number between 1 and 65535")
     return url
 
 
